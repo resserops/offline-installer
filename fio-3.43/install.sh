@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# usage: install.sh [-h] [-s]
+# usage: install.sh [-h] [-s] [-d DIR]
 #
-# compile and install fio-3.43 to <opt>/fio-3.43
+# compile and install fio-3.43 to <DIR>/fio-3.43
 #
 # options:
-#   -h, --help    show this help message and exit
-#   -s, --system  install system-wide (requires root)
+#   -d, --dir DIR  install to target directory (default: $HOME/.local/opt for
+#                  user mode, /opt for system mode)
+#   -h, --help     show this help message and exit
+#   -s, --system   install system-wide (requires root)
 set -e
 
 script_path=$(readlink -f "${BASH_SOURCE[0]}")
@@ -22,19 +24,34 @@ die() {
 
 # 解析入参
 system=0
+opt_dir=''
 while [ $# -gt 0 ]; do
 	case $1 in
 	-s | --system)
 		system=1
 		shift
 		;;
+	-d | --dir)
+		opt_dir=${2:-}
+		[ -n "$opt_dir" ] || die "option $1 requires an argument"
+		shift 2
+		;;
+	--dir=*)
+		opt_dir=${1#--dir=}
+		[ -n "$opt_dir" ] || die "option --dir requires an argument"
+		shift
+		;;
 	-h | --help)
-		sed -n '2,8p' "$script_path" | cut -c3-
+		sed -n '2,10p' "$script_path" | cut -c3-
 		exit 0
 		;;
 	*) die "unrecognized arguments: $1" ;;
 	esac
 done
+
+if [ "$system" = 1 ]; then
+	[ "$(id -u)" -eq 0 ] || die "root privileges are required for system-wide installation"
+fi
 
 # 哈希和依赖校验
 (cd "$downloads" && sha256sum -c --quiet "$script_dir/checksums/$tar.sha256") || die "$tar sha256 mismatch"
@@ -42,10 +59,11 @@ command -v gcc >/dev/null || die "command gcc not found in PATH"
 command -v make >/dev/null || die "command make not found in PATH"
 
 # 创建 opt 目录
-opt_dir="$HOME/.local/opt"
-if [ "$system" = 1 ]; then
-	[ "$(id -u)" -eq 0 ] || die "root privileges are required for system-wide installation"
-	opt_dir=/opt
+if [ -z "$opt_dir" ]; then
+	opt_dir="$HOME/.local/opt"
+	if [ "$system" = 1 ]; then
+		opt_dir=/opt
+	fi
 fi
 
 mkdir -p "$opt_dir" 2>/dev/null || die "failed to create directory '$opt_dir'"
@@ -67,10 +85,7 @@ make install
 
 # 使能
 install -m 755 "$script_dir/enable.sh" "$ver_dir/enable.sh"
-if [ "$system" = 1 ]; then
-	"$ver_dir/enable.sh" on --system
-else
-	"$ver_dir/enable.sh" on
-fi
+sed -i "s/^system=.*/system=$system/" "$ver_dir/enable.sh"
+"$ver_dir/enable.sh" on
 
 echo "installed $version to '$ver_dir'"
