@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: enable.sh [-h] [-s] [{on,off}]
+# usage: enable.sh [-h] [{on,off}]
 #
 # enable or disable the fio-3.43 commands
 #
@@ -8,7 +8,6 @@
 #
 # options:
 #   -h, --help    show this help message and exit
-#   -s, --system  enable system-wide (requires root)
 set -e
 
 script_path=$(readlink -f "${BASH_SOURCE[0]}")
@@ -21,7 +20,8 @@ die() {
 }
 
 # 解析入参
-action='' system=0
+system=0
+action=''
 while [ $# -gt 0 ]; do
 	case $1 in
 	on | off)
@@ -29,12 +29,8 @@ while [ $# -gt 0 ]; do
 		action=$1
 		shift
 		;;
-	-s | --system)
-		system=1
-		shift
-		;;
 	-h | --help)
-		sed -n '2,11p' "$script_path" | cut -c3-
+		sed -n '2,10p' "$script_path" | cut -c3-
 		exit 0
 		;;
 	*) die "unrecognized arguments: $1" ;;
@@ -42,10 +38,13 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$action" ] || action=on
 
+if [ "$system" = 1 ]; then
+	[ "$(id -u)" -eq 0 ] || die "root privileges are required for system-wide installation"
+fi
+
 # 设置软链接目标
 ln_dir="$HOME/.local/bin"
 if [ "$system" = 1 ]; then
-	[ "$(id -u)" -eq 0 ] || die "root privileges are required for system-wide installation"
 	ln_dir=/usr/local/bin
 fi
 
