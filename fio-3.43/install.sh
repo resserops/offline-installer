@@ -53,10 +53,22 @@ if [ "$system" = 1 ]; then
 	[ "$(id -u)" -eq 0 ] || die "root privileges are required for system-wide installation"
 fi
 
-# 哈希和依赖校验
-(cd "$downloads" && sha256sum -c --quiet "$script_dir/checksums/$tar.sha256") || die "$tar sha256 mismatch"
+# 校验构建依赖
 command -v gcc >/dev/null || die "command gcc not found in PATH"
 command -v make >/dev/null || die "command make not found in PATH"
+
+# 校验文件哈希并在失败时尝试下载
+verify_downloads() {
+	[ -f "$downloads/$tar" ] || return 1
+	(cd "$downloads" && sha256sum -c --quiet "$script_dir/checksums/$tar.sha256") >/dev/null 2>&1
+}
+
+if ! verify_downloads; then
+	if [ -x "$script_dir/download.sh" ]; then
+		"$script_dir/download.sh"
+	fi
+fi
+verify_downloads || die "$tar is missing or fails checksum verification"
 
 # 创建 opt 目录
 if [ -z "$opt_dir" ]; then
